@@ -12,7 +12,7 @@ echo "🚀 Starting Project AAA (React Version)..."
 
 # Start FastAPI Backend
 echo "Backend: Starting on http://localhost:8000..."
-cd Project3
+cd backend
 python3 -m uvicorn app.api:app --host 0.0.0.0 --port 8000 &
 BACKEND_PID=$!
 
@@ -21,7 +21,7 @@ sleep 5
 
 # Start React Frontend
 echo "Frontend: Starting on http://localhost:3000..."
-cd ../frontend-react
+cd ../frontend
 npm run dev -- --port 3000 &
 FRONTEND_PID=$!
 
