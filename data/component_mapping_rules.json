@@ -78,17 +78,6 @@
       ]
     },
     {
-      "technology_pattern": "(agent[_-]?memory|conversation[_-]?memory)",
-      "component_type": "database",
-      "deployment_model": "onprem",
-      "specific_component": "MongoDB",
-      "tags": [
-        "ai",
-        "memory",
-        "agent"
-      ]
-    },
-    {
       "technology_pattern": ".*api$",
       "component_type": "saas",
       "deployment_model": "saas",
@@ -97,37 +86,6 @@
         "api",
         "external",
         "integration"
-      ]
-    },
-    {
-      "technology_pattern": "(lambda|function|serverless)",
-      "component_type": "compute",
-      "deployment_model": "aws",
-      "specific_component": "Lambda",
-      "tags": [
-        "serverless",
-        "compute"
-      ]
-    },
-    {
-      "technology_pattern": "(kubernetes|k8s|container)",
-      "component_type": "compute",
-      "deployment_model": "k8s",
-      "specific_component": "Pod",
-      "tags": [
-        "container",
-        "orchestration"
-      ]
-    },
-    {
-      "technology_pattern": "(quantum|qiskit|cirq).*",
-      "component_type": "compute",
-      "deployment_model": "onprem",
-      "specific_component": "Server",
-      "tags": [
-        "quantum",
-        "computing",
-        "experimental"
       ]
     }
   ]

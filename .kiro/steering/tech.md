@@ -2,152 +2,94 @@
 
 ## Core Technologies
 
-- **Python 3.10+**: Primary language
-- **FastAPI**: Async REST API framework with robust caching and security middleware
-- **Streamlit**: Interactive web UI framework with enhanced components and professional debug controls
-- **Streamlit-Mermaid**: Native Mermaid diagram rendering with v10.2.4 compatibility
-- **Pydantic v2**: Data validation, settings management, and security configuration (>=2.5.0 with full v2 compatibility)
-- **FAISS**: Vector similarity search (faiss-cpu)
-- **Sentence Transformers**: Text embeddings
-- **SQLAlchemy**: Database ORM with audit logging
-- **Diskcache/Redis**: Session state management with multi-layer caching
+**Backend Framework**
+- **FastAPI**: Async REST API with automatic OpenAPI documentation
+- **Pydantic v2**: Data validation and settings management with strict typing
+- **Python 3.10+**: Required minimum version for modern async features
 
-## Enhanced System Components *(New in v2.7.0)*
+**Frontend & UI**
+- **Streamlit**: Interactive web interface with real-time updates
+- **Streamlit-Mermaid**: Diagram rendering and visualization
+- **HTML/CSS**: Custom components and styling
 
-- **Enhanced Pattern Management**: Advanced CRUD operations with bulk functionality, filtering, and analytics
-- **Agentic Necessity Assessment**: Multi-dimensional scoring for autonomous agent evaluation
-- **Dynamic Configuration Management**: Real-time system parameter adjustment with validation
-- **Advanced Error Boundaries**: Comprehensive error handling with graceful degradation
-- **Enhanced Security Validation**: Strengthened input sanitization and pattern validation
+**AI & ML Stack**
+- **OpenAI API**: GPT-4o and other OpenAI models
+- **Anthropic Claude**: Claude API integration
+- **AWS Bedrock**: Enterprise AI model access
+- **FAISS**: Vector similarity search for pattern matching
+- **Sentence Transformers**: Text embeddings generation
 
-## Security Technologies
+**Data & Storage**
+- **SQLAlchemy 2.0**: Database ORM with async support
+- **Redis**: Caching and session storage
+- **DiskCache**: Local file-based caching
+- **JSON**: Pattern library and configuration storage
 
-- **Advanced Prompt Defense**: Multi-layered security system with 8 specialized detectors
-- **Input Validation**: Comprehensive sanitization and validation pipeline
-- **Attack Pattern Detection**: Machine learning-based attack identification
-- **Security Event Logging**: Structured logging with PII redaction
-- **Performance Optimization**: Sub-100ms security validation with caching
-- **Deployment Management**: Gradual rollout with automatic rollback capabilities
+**Infrastructure & Deployment**
+- **Docker**: Multi-stage containerization
+- **Docker Compose**: Local and production orchestration
+- **Uvicorn**: ASGI server for FastAPI
+- **Nginx**: Reverse proxy (production)
 
-## LLM Providers
+## Build System
 
-- **OpenAI**: GPT-4o, GPT-4, GPT-3.5-turbo
-- **Anthropic**: Claude-3 models via direct API
-- **AWS Bedrock**: Claude models via AWS
-- **Internal HTTP**: Custom provider support
-
-## Development Tools
-
-- **pytest**: Testing framework with asyncio support
-- **black**: Code formatting
-- **ruff**: Fast Python linter
-- **mypy**: Static type checking
-- **coverage**: Test coverage reporting
-
-## Build System (Make)
-
-### Development Commands
-
+**Make Commands** (Primary build interface)
 ```bash
-# Start both API and UI (recommended)
-make dev
-make up
+# Development
+make install          # Install Python dependencies
+make dev             # Start both API and UI (recommended)
+make api             # Start FastAPI backend only
+make ui              # Start Streamlit UI only
 
-# Start services individually
-make api        # FastAPI only (port 8000)
-make streamlit  # Streamlit UI only (port 8500)
-make ui         # Same as streamlit
+# Testing
+make test            # Run all tests with coverage (90% minimum)
+make e2e             # Run integration tests
+make coverage        # Generate HTML coverage report
+
+# Code Quality
+make fmt             # Format with black and ruff
+make lint            # Lint with ruff and mypy
+make clean           # Clean cache and temp files
+
+# Docker
+make docker-build    # Build Docker images
+make docker-up       # Start production environment
+make docker-dev      # Start development with live reload
 ```
 
-### Testing Commands
+**Testing Framework**
+- **pytest**: Test runner with async support
+- **pytest-asyncio**: Async test support
+- **pytest-mock**: Mocking utilities
+- **hypothesis**: Property-based testing
+- **Coverage**: 90% minimum coverage requirement
 
-```bash
-make test       # All tests with coverage
-make e2e        # Integration tests only
-make coverage   # Generate HTML coverage report
-```
+**Code Quality Tools**
+- **Black**: Code formatting (non-negotiable style)
+- **Ruff**: Fast Python linter (replaces flake8, isort)
+- **MyPy**: Static type checking with strict mode
+- **Pre-commit hooks**: Automated quality checks
 
-### Code Quality Commands
+## Development Patterns
 
-```bash
-make fmt        # Format with black and ruff
-make lint       # Lint with ruff and mypy
-```
+**Service Architecture**
+- Dependency injection via service registry
+- Interface-based service design with protocols
+- Singleton and factory registration patterns
+- Automatic dependency resolution and health checking
 
-### Setup Commands
+**Configuration Management**
+- YAML-based configuration with environment overrides
+- Pydantic Settings for type-safe configuration
+- Environment-specific configs (dev, staging, prod)
 
-```bash
-make install    # Install Python dependencies
-make clean      # Clean cache and temp files
-make help       # Show all available commands
-```
+**Error Handling**
+- Custom exception hierarchy
+- Comprehensive logging with structured data
+- Security-aware error messages (no sensitive data exposure)
 
-## Technology Catalog System *(Enhanced in v2.7.0)*
-
-- **Catalog File**: `data/technologies.json` - Centralized technology database
-- **60+ Technologies**: Expanded catalog across 18+ categories including new Agentic AI category
-- **Rich Metadata**: Name, description, category, tags, maturity, license, alternatives, integrations, use cases
-- **Automatic Updates**: LLM-suggested technologies auto-added with smart categorization
-- **Enhanced Management UI**: Complete CRUD interface with advanced filtering, bulk operations, and analytics
-- **Performance**: 90% faster startup vs pattern file scanning
-- **Backup Safety**: Automatic backups before any catalog modifications
-- **New Categories**: Agentic AI & Multi-Agent Systems, Enhanced AI & ML, Infrastructure & DevOps
-
-## Security Architecture
-
-### Advanced Prompt Defense Components
-
-- **`app/security/advanced_prompt_defender.py`**: Main security orchestrator
-- **`app/security/overt_injection_detector.py`**: Direct prompt manipulation detection
-- **`app/security/covert_injection_detector.py`**: Hidden attack detection (base64, markdown, zero-width)
-- **`app/security/multilingual_attack_detector.py`**: Multi-language attack detection
-- **`app/security/context_attack_detector.py`**: Buried instructions and lorem ipsum detection
-- **`app/security/data_egress_detector.py`**: System prompt and environment variable protection
-- **`app/security/business_logic_protector.py`**: Configuration access protection
-- **`app/security/protocol_tampering_detector.py`**: JSON validation and format protection
-- **`app/security/scope_validator.py`**: Business domain validation
-
-### Security Infrastructure
-
-- **`app/security/security_event_logger.py`**: Structured security event logging
-- **`app/security/user_education.py`**: Contextual user guidance system
-- **`app/security/performance_optimizer.py`**: Security performance optimization
-- **`app/security/deployment_config.py`**: Gradual rollout and feature management
-- **`app/security/rollback_manager.py`**: Automatic rollback capabilities
-- **`app/security/attack_pack_manager.py`**: Attack pattern version management
-
-### Technology Categories *(Expanded in v2.7.0)*
-
-- **Agentic AI & Multi-Agent Systems**: LangChain, CrewAI, Microsoft Semantic Kernel, AutoGen, LangGraph
-- **AI & Machine Learning**: OpenAI, Claude, HuggingFace, spaCy, Dialogflow, GPT-4o Reasoning, Azure Cognitive Services
-- **Languages**: Python, Node.js, Java, TypeScript
-- **Web Frameworks & APIs**: FastAPI, Django, Express, Spring
-- **Databases & Storage**: PostgreSQL, MongoDB, Redis, ElasticSearch, SQLite, Neo4j
-- **Cloud & Infrastructure**: AWS, Azure, GCP, Lambda, Functions
-- **Communication & Integration**: Twilio, IMAP, AWS SES, Slack API, Jira API
-- **Infrastructure & DevOps**: Docker, Kubernetes, GitHub Actions
-- **Automation & Testing**: Selenium, Pega Workflow
-- **Security**: OAuth2, Microsoft Presidio, OpenPGP
-- **Data Processing & ORM**: SQLAlchemy, Pandas, NumPy
-- **And 7 more specialized categories...
-
-## Configuration
-
-- **YAML Config**: `config.yaml` for application settings
-- **Environment Variables**: `.env` file for API keys and overrides
-- **Pydantic Settings**: Type-safe configuration management
-- **Technology Catalog**: `data/technologies.json` for technology metadata
-
-## Docker Support
-
-```bash
-docker-compose up  # Start all services with Redis
-```
-
-## Testing Strategy
-
-- **100% Test Coverage**: TDD approach with deterministic fakes
-- **Unit Tests**: `app/tests/unit/`
-- **Integration Tests**: `app/tests/integration/`
-- **E2E Tests**: `app/tests/e2e/`
-- **Pytest Configuration**: `pytest.ini` with coverage requirements
+**API Design**
+- RESTful endpoints with OpenAPI documentation
+- Async/await throughout the stack
+- Request/response validation with Pydantic models
+- Comprehensive error responses with proper HTTP status codes
