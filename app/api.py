@@ -2103,6 +2103,135 @@ async def match_patterns(request: MatchRequest, response: Response):
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.get("/patterns")
+async def get_patterns(response: Response):
+    """List all available patterns."""
+    try:
+        from app.pattern.loader import PatternLoader
+        from app.config import load_settings
+
+        settings = load_settings()
+        pattern_loader = PatternLoader(str(settings.pattern_library_path))
+        patterns = pattern_loader.load_patterns()
+
+        # Add security headers
+        SecurityHeaders.add_security_headers(response)
+
+        return {"patterns": patterns}
+    except Exception as e:
+        app_logger.error(f"Error listing patterns: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/catalog")
+async def get_catalog(response: Response):
+    """List all available technologies in the catalog."""
+    try:
+        from app.services.agentic_technology_catalog import AgenticTechnologyCatalog
+
+        catalog = AgenticTechnologyCatalog()
+        technologies = catalog.get_all_technologies()
+
+        # Add security headers
+        SecurityHeaders.add_security_headers(response)
+
+        return {"technologies": technologies}
+    except Exception as e:
+        app_logger.error(f"Error listing catalog: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/config/system")
+async def get_system_config(response: Response):
+    """Get system configuration."""
+    try:
+        from app.config.system_config import SystemConfigurationManager
+        manager = SystemConfigurationManager()
+        SecurityHeaders.add_security_headers(response)
+        return manager.export_config()
+    except Exception as e:
+        app_logger.error(f"Error reading system config: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/config/schema")
+async def get_schema_config(response: Response):
+    """Get schema configuration."""
+    try:
+        # Try multiple paths
+        paths = [
+            Path("app/pattern/schema_config.json"),
+            Path("Project3/app/pattern/schema_config.json"),
+            Path(__file__).parent / "pattern" / "schema_config.json"
+        ]
+        
+        for path in paths:
+            if path.exists():
+                with open(path, "r") as f:
+                    data = json.load(f)
+                SecurityHeaders.add_security_headers(response)
+                return data
+                
+        # If not found, return empty structure
+        return {"enums": {}, "validation": {}}
+    except Exception as e:
+        app_logger.error(f"Error reading schema config: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/diagrams/generate")
+async def generate_diagram(request: dict, response: Response):
+    """Generate Mermaid diagram code using LLM."""
+    try:
+        diagram_type = request.get("type", "context")
+        session_id = request.get("session_id")
+        provider_config = request.get("provider_config")
+
+        if not session_id:
+            raise HTTPException(status_code=400, detail="session_id is required")
+
+        store = get_session_store()
+        session = await store.get_session(session_id)
+        if not session:
+            raise HTTPException(status_code=404, detail="Session not found")
+
+        # Create LLM provider
+        config = ProviderConfig(**provider_config) if provider_config else None
+        llm_provider = create_llm_provider(config, session_id)
+
+        requirement = session.requirements.get("text", "")
+        recommendations = session.recommendations or []
+        
+        # Build prompt based on diagram type
+        prompt = ""
+        if diagram_type == "context":
+            prompt = f"Generate a Mermaid context diagram (C4 Level 1) for this requirement: {requirement}"
+        elif diagram_type == "container":
+            prompt = f"Generate a Mermaid container diagram (C4 Level 2) for this requirement: {requirement}"
+        elif diagram_type == "sequence":
+            prompt = f"Generate a Mermaid sequence diagram showing the main autonomous workflow for: {requirement}"
+        else:
+            prompt = f"Generate a Mermaid flowchart wiring diagram for this tech stack: {session.recommendations[0].tech_stack if session.recommendations else 'Python, FastAPI'}"
+
+        prompt += "\n\nCRITICAL: Return ONLY the raw Mermaid code. No markdown blocks, no explanations. Start with 'flowchart', 'graph', 'sequenceDiagram', or 'C4Context'."
+
+        mermaid_code = await llm_provider.generate(prompt, purpose="diagram_generation")
+        
+        # Clean the response
+        content = mermaid_code.strip()
+        if content.startswith('```mermaid'):
+            content = content.replace('```mermaid', '').replace('```', '').strip()
+        elif content.startswith('```'):
+            content = content.replace('```', '').strip()
+
+        # Add security headers
+        SecurityHeaders.add_security_headers(response)
+
+        return {"mermaid_code": content}
+    except Exception as e:
+        app_logger.error(f"Error generating diagram: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.post("/recommend", response_model=RecommendResponse)
 async def generate_recommendations(request: RecommendRequest, response: Response):
     """Generate automation recommendations."""
