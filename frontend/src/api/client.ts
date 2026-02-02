@@ -71,4 +71,16 @@ export const testProvider = async (config: ProviderConfig) => {
   return response.data;
 };
 
+export interface ModelInfo {
+  id: string;
+  name: string;
+  description?: string;
+  capabilities?: string[];
+}
+
+export const getAvailableModels = async (config: ProviderConfig) => {
+  const response = await apiClient.post<{ ok: boolean; message: string; models: ModelInfo[] }>('/providers/models', config);
+  return response.data;
+};
+
 export default apiClient;

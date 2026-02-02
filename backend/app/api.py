@@ -1700,10 +1700,9 @@ async def get_qa_questions(session_id: str, response: Response):
             # Create assessor with same LLM provider
             from app.llm.factory import LLMProviderFactory
 
-            factory = LLMProviderFactory()
-            llm_provider = factory.create_provider(
-                provider_config.get("provider", "openai")
-            )
+            factory = LLMProviderFactory(config={})
+            provider_name = provider_config.provider if provider_config else "openai"
+            llm_provider = factory.create_provider(provider_name)
             assessor = AutomationSuitabilityAssessor(llm_provider)
 
             # Assess automation suitability

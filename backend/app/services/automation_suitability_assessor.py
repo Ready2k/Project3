@@ -45,9 +45,12 @@ class AutomationSuitabilityAssessor:
     def __init__(self, llm_provider: LLMProvider) -> None:
         """Initialize the assessor.
 
+        
         Args:
             llm_provider: LLM provider for generating assessments
         """
+        import logging
+        self.logger = logging.getLogger(__name__)
         self.llm_provider = llm_provider
 
     async def assess_automation_suitability(

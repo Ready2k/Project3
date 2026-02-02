@@ -148,20 +148,62 @@ class BedrockProvider(LLMProvider):
     async def _generate_with_boto3(self, prompt: str, **kwargs: Any) -> str:
         """Generate text using boto3 client with AWS credentials."""
         # Format request for Claude models
-        if "claude" in self.model.lower():
+        # Format request based on model family
+        model_id = self.model.lower()
+        
+        if "claude" in model_id:
             body = {
                 "messages": [{"role": "user", "content": prompt}],
                 "max_tokens": kwargs.get("max_tokens", 1000),
                 "temperature": kwargs.get("temperature", 0.7),
                 "anthropic_version": "bedrock-2023-05-31",
             }
+        elif "llama" in model_id:
+            body = {
+                "prompt": prompt,
+                "max_gen_len": kwargs.get("max_tokens", 1000),
+                "temperature": kwargs.get("temperature", 0.7),
+                "top_p": kwargs.get("top_p", 0.9),
+            }
+        elif "mistral" in model_id:
+            # Mistral expects instruction format
+            formatted_prompt = f"<s>[INST] {prompt} [/INST]"
+            body = {
+                "prompt": formatted_prompt,
+                "max_tokens": kwargs.get("max_tokens", 1000),
+                "temperature": kwargs.get("temperature", 0.7),
+                "top_p": kwargs.get("top_p", 0.9),
+            }
+        elif "cohere" in model_id:
+             body = {
+                "prompt": prompt,
+                "max_tokens": kwargs.get("max_tokens", 1000),
+                "temperature": kwargs.get("temperature", 0.7),
+                "p": kwargs.get("top_p", 0.9),
+            }
+        elif "nova" in model_id:
+            # Amazon Nova models use the Messages API structure
+            body = {
+                "messages": [
+                    {
+                        "role": "user", 
+                        "content": [{"text": prompt}]
+                    }
+                ],
+                "inferenceConfig": {
+                    "max_new_tokens": kwargs.get("max_tokens", 1000),
+                    "temperature": kwargs.get("temperature", 0.7),
+                    "topP": kwargs.get("top_p", 0.9),
+                }
+            }
         else:
-            # Generic format for other models
+            # Amazon Titan and others using textGenerationConfig
             body = {
                 "inputText": prompt,
                 "textGenerationConfig": {
                     "maxTokenCount": kwargs.get("max_tokens", 1000),
                     "temperature": kwargs.get("temperature", 0.7),
+                    "topP": kwargs.get("top_p", 0.9),
                 },
             }
 
@@ -170,8 +212,17 @@ class BedrockProvider(LLMProvider):
         response_body = json.loads(response["body"].read())
 
         # Parse response based on model type
-        if "claude" in self.model.lower():
+        if "claude" in model_id:
             return response_body["content"][0]["text"]
+        elif "llama" in model_id:
+            return response_body.get("generation", "")
+        elif "mistral" in model_id:
+            return response_body.get("outputs", [{}])[0].get("text", "")
+        elif "cohere" in model_id:
+            return response_body.get("generations", [{}])[0].get("text", "")
+        elif "nova" in model_id:
+            # Nova response parsing
+            return response_body["output"]["message"]["content"][0]["text"]
         else:
             return response_body.get("results", [{}])[0].get("outputText", "")
 
@@ -199,6 +250,29 @@ class BedrockProvider(LLMProvider):
     async def _test_connection_with_boto3(self) -> bool:
         """Test connection using boto3 client."""
         try:
+            # Debug log to see exactly what the model string contains
+            app_logger.info(f"Bedrock connection test for model: '{self.model}'")
+            
+            if not self.model or not self.model.strip():
+                # If no model is provided (or it's just whitespace), test credentials by listing foundation models
+                # We need the 'bedrock' control plane client for this, not 'bedrock-runtime'
+                client_kwargs = {"region_name": self.region}
+                if self.aws_access_key_id and self.aws_secret_access_key:
+                    client_kwargs.update(
+                        {
+                            "aws_access_key_id": self.aws_access_key_id,
+                            "aws_secret_access_key": self.aws_secret_access_key,
+                        }
+                    )
+                    if self.aws_session_token:
+                        client_kwargs["aws_session_token"] = self.aws_session_token
+
+                # Use bedrock control plane client
+                bedrock = boto3.client("bedrock", **client_kwargs)
+                # Just listing models is enough to verify credentials
+                bedrock.list_foundation_models(byProvider="anthropic")
+                return True
+
             await self.generate("test", max_tokens=1)
             return True
         except Exception as e:

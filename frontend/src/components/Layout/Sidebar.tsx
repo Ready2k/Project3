@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Server, Terminal, Info, Globe, Shield } from 'lucide-react';
-import { testProvider } from '../../api/client';
-import type { ProviderConfig } from '../../api/client';
+import { Server, Terminal, Info, Globe, Shield, RefreshCw } from 'lucide-react';
+import { testProvider, getAvailableModels } from '../../api/client';
+import type { ProviderConfig, ModelInfo } from '../../api/client';
 import toast from 'react-hot-toast';
 
 interface SidebarProps {
@@ -11,6 +11,30 @@ interface SidebarProps {
 
 const Sidebar: React.FC<SidebarProps> = ({ onConfigChange, config }) => {
     const [loading, setLoading] = useState(false);
+    const [fetchingModels, setFetchingModels] = useState(false);
+    const [availableModels, setAvailableModels] = useState<ModelInfo[]>([]);
+
+    const handleFetchModels = async () => {
+        setFetchingModels(true);
+        try {
+            const result = await getAvailableModels(config);
+            if (result.ok && result.models.length > 0) {
+                setAvailableModels(result.models);
+                toast.success(`Found ${result.models.length} models`);
+                // If current model is empty, select the first one
+                if (!config.model) {
+                    onConfigChange({ ...config, model: result.models[0].id });
+                }
+            } else {
+                toast.error(result.message || 'No models found');
+            }
+        } catch (error) {
+            console.error(error);
+            toast.error('Failed to fetch models');
+        } finally {
+            setFetchingModels(false);
+        }
+    };
 
     const handleTestConnection = async () => {
         setLoading(true);
@@ -166,16 +190,58 @@ const Sidebar: React.FC<SidebarProps> = ({ onConfigChange, config }) => {
                 </div>
 
                 <div className="flex flex-col gap-2">
-                    <label className="text-xs font-bold text-text-secondary tracking-widest flex items-center gap-2">
-                        <Terminal size={12} /> MODEL
-                    </label>
-                    <input
-                        type="text"
-                        className="styled-input"
-                        value={config.model}
-                        onChange={(e) => onConfigChange({ ...config, model: e.target.value })}
-                        placeholder={config.provider === 'fake' ? 'fake-model' : 'e.g. gpt-4o'}
-                    />
+                    <div className="flex items-center justify-between">
+                        <label className="text-xs font-bold text-text-secondary tracking-widest flex items-center gap-2">
+                            <Terminal size={12} /> MODEL
+                        </label>
+                        {config.provider !== 'fake' && (
+                            <button
+                                onClick={handleFetchModels}
+                                disabled={fetchingModels}
+                                className={`
+                                    p-1 rounded hover:bg-white/10 text-accent-color transition-colors
+                                    ${fetchingModels ? 'animate-spin' : ''}
+                                `}
+                                title="Fetch available models"
+                            >
+                                <RefreshCw size={14} />
+                            </button>
+                        )}
+                    </div>
+                    {availableModels.length > 0 ? (
+                        <div className="flex flex-col gap-2">
+                            <select
+                                className="styled-select"
+                                value={config.model}
+                                onChange={(e) => {
+                                    if (e.target.value === '__custom__') {
+                                        setAvailableModels([]); // Reset to input mode
+                                        onConfigChange({ ...config, model: '' });
+                                    } else {
+                                        onConfigChange({ ...config, model: e.target.value });
+                                    }
+                                }}
+                            >
+                                <option value="" disabled>Select a model...</option>
+                                {availableModels.map(model => (
+                                    <option key={model.id} value={model.id}>
+                                        {model.name || model.id} {model.description ? `(${model.id})` : ''}
+                                    </option>
+                                ))}
+                                <option value="__custom__" className="font-bold border-t border-gray-600">
+                                    + Enter custom model ID...
+                                </option>
+                            </select>
+                        </div>
+                    ) : (
+                        <input
+                            type="text"
+                            className="styled-input"
+                            value={config.model}
+                            onChange={(e) => onConfigChange({ ...config, model: e.target.value })}
+                            placeholder={config.provider === 'fake' ? 'fake-model' : 'e.g. gpt-4o'}
+                        />
+                    )}
                 </div>
 
                 {renderProviderFields()}
