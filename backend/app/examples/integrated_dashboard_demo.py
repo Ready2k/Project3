@@ -477,5 +477,5 @@ if __name__ == "__main__":
     print("1. Review the dashboard documentation in docs/monitoring/")
     print("2. Configure your notification channels")
     print("3. Set up custom alert rules for your environment")
-    print("4. Integrate with your Streamlit application")
+    print("4. Integrate with your Frontend application")
     print("5. Monitor your tech stack generation performance!")

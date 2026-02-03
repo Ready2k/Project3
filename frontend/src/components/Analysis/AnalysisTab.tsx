@@ -10,12 +10,19 @@ import {
     Library,
     Box,
     Send,
-    Shield
+    Shield,
+    Download,
+    FileText
 } from 'lucide-react';
-import apiClient, { ingestRequirements, getSessionStatus, getRecommendations } from '../../api/client';
+import apiClient, { ingestRequirements, getSessionStatus, getRecommendations, exportSession } from '../../api/client';
 import type { ProviderConfig, RecommendResponse } from '../../api/client';
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
+
+import IngetSourceSelector from './IngetSourceSelector';
+import type { IngetSource } from './IngetSourceSelector';
+import FileUploader from './FileUploader';
+import JiraIngestor from './JiraIngestor';
 
 interface AnalysisTabProps {
     config: ProviderConfig;
@@ -38,6 +45,11 @@ const AnalysisTab: React.FC<AnalysisTabProps> = ({ config, sessionId, setSession
     const [loading, setLoading] = useState(false);
     const [progress, setProgress] = useState(0);
     const [recommendations, setRecommendations] = useState<RecommendResponse | null>(null);
+
+    // Ingestion Source State
+    const [source, setSource] = useState<IngetSource>('text');
+    const [filename, setFilename] = useState<string | null>(null);
+    const [ticketKey, setTicketKey] = useState<string | null>(null);
 
     // Q&A State
     const [questions, setQuestions] = useState<Question[]>([]);
@@ -117,33 +129,63 @@ const AnalysisTab: React.FC<AnalysisTabProps> = ({ config, sessionId, setSession
         }
     };
 
+    const handleExport = async (format: string) => {
+        if (!sessionId) return;
+        try {
+            const result = await exportSession(sessionId, format);
+            if (result && result.download_url) {
+                window.open(`http://localhost:8000${result.download_url}`, '_blank');
+                toast.success(`Exporting ${format.toUpperCase()} report...`);
+            } else {
+                toast.error(`Export failed`);
+            }
+        } catch (error) {
+            toast.error('Failed to export report');
+        }
+    };
+
     const handleStartAnalysis = async () => {
-        if (!requirements.trim()) {
+        if (source === 'text' && !requirements.trim()) {
             toast.error('Please enter requirements');
+            return;
+        }
+        if (source === 'file' && !requirements) {
+            toast.error('Please upload a file');
+            return;
+        }
+        if (source === 'jira' && !requirements) {
+            toast.error('Please fetch a Jira ticket');
             return;
         }
 
         setLoading(true);
         try {
-            // Clean provider config to avoid validation errors on backend
-            // Clone the config to avoid mutating props
+            // Clean provider config
             const cleanConfig = JSON.parse(JSON.stringify(config));
-
-            // Remove empty strings which can cause validation errors
             Object.keys(cleanConfig).forEach(key => {
                 if (cleanConfig[key] === '') {
                     cleanConfig[key] = null;
                 }
             });
 
-            // Specific cleanup for fake provider
             if (cleanConfig.provider === 'fake') {
                 cleanConfig.api_key = null;
             }
 
+            const payload: any = {};
+            if (source === 'text') {
+                payload.text = requirements;
+            } else if (source === 'file') {
+                payload.content = requirements;
+                payload.filename = filename;
+            } else if (source === 'jira') {
+                payload.content = requirements;
+                payload.ticket_key = ticketKey;
+            }
+
             const { session_id } = await ingestRequirements({
-                source: 'text',
-                payload: { text: requirements },
+                source: source,
+                payload: payload,
                 provider_config: cleanConfig,
             });
             setSessionId(session_id);
@@ -224,22 +266,55 @@ const AnalysisTab: React.FC<AnalysisTabProps> = ({ config, sessionId, setSession
                 >
                     {phase === 'input' && (
                         <Card className="p-8 border-none ring-1 shadow-2xl">
-                            <div className="flex items-center gap-3 mb-6">
-                                <div className="p-3 rounded-xl bg-accent-color-10 text-accent-color">
-                                    <FileSearch size={24} />
+                            <div className="flex items-center justify-between mb-8">
+                                <div className="flex items-center gap-3">
+                                    <div className="p-3 rounded-xl bg-accent-color-10 text-accent-color">
+                                        <FileSearch size={24} />
+                                    </div>
+                                    <div>
+                                        <h2 className="text-xl font-bold">Requirement Ingestion</h2>
+                                        <p className="text-sm text-text-secondary">Provide the context of your automation goal.</p>
+                                    </div>
                                 </div>
-                                <div>
-                                    <h2 className="text-xl font-bold">Requirement Ingestion</h2>
-                                    <p className="text-sm text-text-secondary">Provide the context of your automation goal.</p>
-                                </div>
+                                <IngetSourceSelector
+                                    activeSource={source}
+                                    onSourceChange={(newSource) => {
+                                        setSource(newSource);
+                                        setRequirements('');
+                                        setFilename(null);
+                                        setTicketKey(null);
+                                    }}
+                                />
                             </div>
 
-                            <textarea
-                                className="w-full h-80 bg-input-bg border-2 border-border-color rounded-2xl p-8 text-text-primary focus:border-accent-color outline-none transition-all placeholder:text-text-secondary/30 text-xl font-light leading-relaxed resize-none shadow-inner"
-                                placeholder="e.g., I want to build a multi-agent system that autonomously monitors our AWS spend across 5 accounts..."
-                                value={requirements}
-                                onChange={(e) => setRequirements(e.target.value)}
-                            ></textarea>
+                            {source === 'text' && (
+                                <textarea
+                                    className="w-full h-80 bg-input-bg border-2 border-border-color rounded-2xl p-8 text-text-primary focus:border-accent-color outline-none transition-all placeholder:text-text-secondary/30 text-xl font-light leading-relaxed resize-none shadow-inner"
+                                    placeholder="e.g., I want to build a multi-agent system that autonomously monitors our AWS spend across 5 accounts..."
+                                    value={requirements}
+                                    onChange={(e) => setRequirements(e.target.value)}
+                                ></textarea>
+                            )}
+
+                            {source === 'file' && (
+                                <FileUploader
+                                    onFileLoaded={(content, name) => {
+                                        setRequirements(content);
+                                        setFilename(name);
+                                    }}
+                                    currentFilename={filename}
+                                />
+                            )}
+
+                            {source === 'jira' && (
+                                <JiraIngestor
+                                    onTicketFetched={(content, key) => {
+                                        setRequirements(content);
+                                        setTicketKey(key);
+                                    }}
+                                    currentTicketKey={ticketKey}
+                                />
+                            )}
 
                             <div className="flex justify-between items-center mt-8">
                                 <div className="hidden sm:flex gap-6">
@@ -349,7 +424,25 @@ const AnalysisTab: React.FC<AnalysisTabProps> = ({ config, sessionId, setSession
                                         <CheckCircle2 size={16} />
                                         Final Assessment Result
                                     </div>
-                                    <h2 className="text-4xl font-black mb-6">{recommendations.feasibility}</h2>
+                                    <div className="flex justify-between items-start mb-6">
+                                        <h2 className="text-4xl font-black">{recommendations.feasibility}</h2>
+                                        <div className="flex gap-2">
+                                            <button
+                                                onClick={() => handleExport('report')}
+                                                className="p-3 bg-accent-color-10 text-accent-color rounded-xl hover:bg-accent-color hover:text-white transition-all shadow-sm"
+                                                title="Download PDF Report"
+                                            >
+                                                <Download size={18} />
+                                            </button>
+                                            <button
+                                                onClick={() => handleExport('markdown')}
+                                                className="p-3 bg-bg-hover text-text-secondary rounded-xl hover:text-text-primary transition-all border border-border-color"
+                                                title="Download Markdown"
+                                            >
+                                                <FileText size={18} />
+                                            </button>
+                                        </div>
+                                    </div>
                                     <p className="text-xl text-text-secondary leading-relaxed font-light italic">
                                         "{recommendations.reasoning}"
                                     </p>
@@ -358,11 +451,15 @@ const AnalysisTab: React.FC<AnalysisTabProps> = ({ config, sessionId, setSession
                                 <div className="flex flex-col gap-6">
                                     <div className="glass-card flex flex-col items-center justify-center text-center py-10 shadow-xl border-none">
                                         <span className="text-xs font-bold text-text-secondary uppercase mb-2">Confidence Score</span>
-                                        <span className="text-5xl font-black text-accent-color">89%</span>
+                                        <span className="text-5xl font-black text-accent-color">
+                                            {Math.round((recommendations.confidence || 0.85) * 100)}%
+                                        </span>
                                     </div>
                                     <div className="glass-card flex flex-col items-center justify-center text-center py-10 shadow-xl border-none">
                                         <span className="text-xs font-bold text-text-secondary uppercase mb-2">System Autonomy</span>
-                                        <span className="text-5xl font-black text-success-color">92%</span>
+                                        <span className="text-5xl font-black text-success-color">
+                                            {Math.round((recommendations.autonomy_score || 0.92) * 100)}%
+                                        </span>
                                     </div>
                                 </div>
                             </div>

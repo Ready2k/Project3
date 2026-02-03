@@ -46,6 +46,17 @@ export interface RecommendResponse {
   }>;
   tech_stack: string[];
   reasoning: string;
+  confidence: number;
+  autonomy_score: number;
+}
+
+export interface SessionSummary {
+  session_id: string;
+  created_at: string;
+  updated_at: string;
+  phase: string;
+  progress: number;
+  requirements: Record<string, unknown>;
 }
 
 export const ingestRequirements = async (data: IngestRequest) => {
@@ -80,6 +91,48 @@ export interface ModelInfo {
 
 export const getAvailableModels = async (config: ProviderConfig) => {
   const response = await apiClient.post<{ ok: boolean; message: string; models: ModelInfo[] }>('/providers/models', config);
+  return response.data;
+};
+
+export const generateDiagram = async (sessionId: string, type: string, providerConfig?: ProviderConfig) => {
+  const response = await apiClient.post<{ mermaid_code: string }>('/diagrams/generate', {
+    session_id: sessionId,
+    type: type,
+    provider_config: providerConfig,
+  });
+  return response.data;
+};
+
+export const updateSystemConfig = async (config: Record<string, unknown>) => {
+  const response = await apiClient.post<{ status: string; message: string }>('/config/system', config);
+  return response.data;
+};
+
+export const updateSchemaConfig = async (schema: Record<string, unknown>) => {
+  const response = await apiClient.post<{ status: string; message: string }>('/config/schema', schema);
+  return response.data;
+};
+
+export const testJiraConnection = async (config: any) => {
+  const response = await apiClient.post<{ ok: boolean; message: string; error_details?: any }>('/jira/test', config);
+  return response.data;
+};
+
+export const fetchJiraTicket = async (config: any) => {
+  const response = await apiClient.post<{ ok: boolean; message: string; ticket_data?: any }>('/jira/fetch', config);
+  return response.data;
+};
+
+export const listSessions = async (limit = 10) => {
+  const response = await apiClient.get<SessionSummary[]>(`/sessions?limit=${limit}`);
+  return response.data;
+};
+
+export const exportSession = async (sessionId: string, format: string) => {
+  const response = await apiClient.post<{ download_url: string; file_path: string; file_info: any }>('/export', {
+    session_id: sessionId,
+    format: format,
+  });
   return response.data;
 };
 

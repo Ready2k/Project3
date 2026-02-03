@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import Sidebar from './components/Layout/Sidebar';
 import AnalysisTab from './components/Analysis/AnalysisTab';
+import DiagramViewer from './components/Analysis/DiagramViewer';
 import PatternLibraryTab from './components/Library/PatternLibraryTab';
 import TechCatalogTab from './components/Catalog/TechCatalogTab';
 import ObservabilityTab from './components/Observability/ObservabilityTab';
@@ -23,7 +24,6 @@ import {
   Sun,
   Moon
 } from 'lucide-react';
-import Mermaid from './components/UI/Mermaid';
 
 const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState(0);
@@ -67,7 +67,12 @@ const App: React.FC = () => {
         }
       }} />
 
-      <Sidebar config={config} onConfigChange={setConfig} />
+      <Sidebar
+        config={config}
+        onConfigChange={setConfig}
+        currentSessionId={sessionId}
+        onSessionChange={setSessionId}
+      />
 
       <main className="main-content">
         <header className="flex justify-between items-center mb-10">
@@ -122,15 +127,16 @@ const App: React.FC = () => {
                 />
               )}
               {activeTab === 1 && (
-                <div className="flex flex-col gap-6">
+                <div className="flex flex-col gap-6 h-[calc(100vh-14rem)]">
                   <h1 className="text-3xl font-bold bg-gradient-to-r from-text-primary to-accent-color bg-clip-text text-transparent">System Diagrams</h1>
                   {!sessionId ? (
-                    <div className="text-center py-20 bg-bg-card border border-border-color rounded-3xl">
-                      <p className="text-text-secondary">Please start an analysis session first to generate real-time architecture diagrams.</p>
+                    <div className="text-center py-20 bg-bg-card border border-border-color rounded-3xl flex-1 flex flex-col items-center justify-center">
+                      <Share2 size={64} className="text-text-secondary opacity-20 mb-6" />
+                      <p className="text-text-secondary text-lg max-w-md mx-auto">Please start an analysis session first to generate real-time architecture diagrams.</p>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 gap-8">
-                      <Mermaid chart="graph TD; A[Requirements] --> B[Processing]; B --> C[Recommendations]" theme={theme} />
+                    <div className="flex-1">
+                      <DiagramViewer sessionId={sessionId} providerConfig={config} />
                     </div>
                   )}
                 </div>

@@ -65,6 +65,22 @@ class AutomationSuitabilityAssessor:
         Returns:
             SuitabilityAssessment with recommendation and user choice info
         """
+        if not isinstance(requirements, dict):
+            self.logger.error(
+                f"Requirements must be a dictionary, got {type(requirements)}"
+            )
+            # Return conservative fallback assessment
+            return SuitabilityAssessment(
+                suitability=AutomationSuitability.NOT_SUITABLE,
+                confidence=0.1,
+                reasoning=f"Technical error: Requirements passed as {type(requirements)} instead of dictionary",
+                recommended_approach="Manual review recommended",
+                challenges=["Technical integration error"],
+                next_steps=["Check system configuration and data flow"],
+                user_choice_required=True,
+                warning_message="Assessment could not be performed due to technical error",
+            )
+
         description = requirements.get("description", "")
         constraints = requirements.get("constraints", {})
 

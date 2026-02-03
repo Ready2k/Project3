@@ -307,6 +307,7 @@ class AgenticRecommendationService:
             reasoning=reasoning,
             agent_roles=agent_roles,
             necessity_assessment=necessity_assessment,
+            autonomy_score=match.autonomy_score,
         )
 
     def _determine_agentic_feasibility(
@@ -814,6 +815,7 @@ class AgenticRecommendationService:
             reasoning=reasoning,
             agent_roles=agent_roles,
             necessity_assessment=necessity_assessment,
+            autonomy_score=design.autonomy_score,
         )
 
     async def _create_new_agentic_pattern_recommendation(
@@ -935,6 +937,7 @@ class AgenticRecommendationService:
                 reasoning=reasoning,
                 agent_roles=agent_roles,
                 necessity_assessment=necessity_assessment,
+                autonomy_score=autonomy_assessment.overall_score,
             )
 
         except Exception as e:

@@ -45,7 +45,6 @@ class NotificationChannel(Enum):
     EMAIL = "email"
     WEBHOOK = "webhook"
     LOG = "log"
-    STREAMLIT = "streamlit"
 
 
 @dataclass
@@ -741,8 +740,6 @@ class AlertSystem(ConfigurableService):
                 return await self._send_email_notification(alert)
             elif channel == NotificationChannel.WEBHOOK:
                 return await self._send_webhook_notification(alert)
-            elif channel == NotificationChannel.STREAMLIT:
-                return await self._send_streamlit_notification(alert)
 
             return False
 
@@ -865,18 +862,6 @@ Additional Details:
 
         except Exception as e:
             self.logger.error(f"Error sending webhook notification: {e}")
-            return False
-
-    async def _send_streamlit_notification(self, alert: Alert) -> bool:
-        """Send Streamlit notification (store for display in UI)."""
-        try:
-            # This would integrate with Streamlit's notification system
-            # For now, just log that it would be displayed
-            self.logger.info(f"Streamlit notification: {alert.title}")
-            return True
-
-        except Exception as e:
-            self.logger.error(f"Error sending Streamlit notification: {e}")
             return False
 
     def _update_resolution_time_metric(self, resolution_time: float) -> None:

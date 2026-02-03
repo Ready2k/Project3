@@ -1,18 +1,21 @@
 import React, { useState, useEffect } from 'react';
-import apiClient from '../../api/client';
-import { Save, AlertCircle, FileCode, Copy, Check, Cpu } from 'lucide-react';
+import { updateSystemConfig } from '../../api/client';
+import { Save, FileCode, Copy, Check, Cpu, Loader2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 
 const SystemConfigTab: React.FC = () => {
     const [config, setConfig] = useState<string>('');
     const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
     const [copied, setCopied] = useState(false);
+    const [hasChanges, setHasChanges] = useState(false);
 
     useEffect(() => {
         const fetchConfig = async () => {
             try {
-                const response = await apiClient.get('/config/system');
-                setConfig(JSON.stringify(response.data, null, 2));
+                const response = await fetch('http://localhost:8000/config/system');
+                const data = await response.json();
+                setConfig(JSON.stringify(data, null, 2));
             } catch (error) {
                 console.error('Failed to fetch system config', error);
                 setConfig('{\n  "error": "Failed to load configuration"\n}');
@@ -22,6 +25,21 @@ const SystemConfigTab: React.FC = () => {
         };
         fetchConfig();
     }, []);
+
+    const handleSave = async () => {
+        try {
+            setSaving(true);
+            const parsedConfig = JSON.parse(config);
+            await updateSystemConfig(parsedConfig);
+            toast.success('System configuration saved successfully');
+            setHasChanges(false);
+        } catch (error: any) {
+            console.error('Failed to save system config', error);
+            toast.error(error.message || 'Failed to save configuration. Please check JSON syntax.');
+        } finally {
+            setSaving(false);
+        }
+    };
 
     const handleCopy = () => {
         navigator.clipboard.writeText(config);
@@ -39,9 +57,20 @@ const SystemConfigTab: React.FC = () => {
                     </h1>
                     <p className="text-text-secondary mt-1">Global system behavior and autonomy parameters.</p>
                 </div>
-                <button className="flex items-center gap-2 px-4 py-2 bg-bg-card border border-border-color text-text-secondary rounded-xl hover:text-accent-color hover:border-accent-color transition-all opacity-50 cursor-not-allowed group">
-                    <Save size={18} className="group-hover:scale-110 transition-transform" />
-                    <span className="font-bold text-sm">Save Changes</span>
+                <button
+                    onClick={handleSave}
+                    disabled={saving || !hasChanges}
+                    className={`flex items-center gap-2 px-4 py-2 bg-bg-card border border-border-color rounded-xl transition-all group ${saving || !hasChanges
+                        ? 'opacity-50 cursor-not-allowed text-text-secondary'
+                        : 'text-accent-color border-accent-color hover:bg-accent-color hover:text-white shadow-accent-glow'
+                        }`}
+                >
+                    {saving ? (
+                        <Loader2 size={18} className="animate-spin" />
+                    ) : (
+                        <Save size={18} className="group-hover:scale-110 transition-transform" />
+                    )}
+                    <span className="font-bold text-sm">{saving ? 'Saving...' : 'Save Changes'}</span>
                 </button>
             </header>
 
@@ -57,7 +86,9 @@ const SystemConfigTab: React.FC = () => {
                             <FileCode size={12} className="text-[#3498db]" />
                             config.yaml
                         </span>
-                        <span className="text-[10px] text-[#777] uppercase font-bold tracking-wider px-2 border border-[#444] rounded">Read Only</span>
+                        {hasChanges && (
+                            <span className="text-[10px] text-accent-color uppercase font-bold tracking-wider px-2 border border-accent-color/30 rounded bg-accent-color/5 animate-pulse">Unsaved Changes</span>
+                        )}
                     </div>
                     <button
                         onClick={handleCopy}
@@ -74,15 +105,21 @@ const SystemConfigTab: React.FC = () => {
                         <span className="text-text-secondary text-sm">Loading configuration...</span>
                     </div>
                 ) : (
-                    <div className="relative flex-1 overflow-auto custom-scrollbar flex bg-[#1e1e1e]">
+                    <div className="relative flex-1 overflow-hidden flex bg-[#1e1e1e]">
                         <div className="w-12 bg-[#1e1e1e] border-r border-[#333] text-[#555] font-mono text-xs pt-6 text-right pr-3 select-none flex-shrink-0 min-h-full">
-                            {config.split('\n').map((_, i) => (
+                            {config.split('\n').map((_: string, i: number) => (
                                 <div key={i} className="leading-relaxed">{i + 1}</div>
                             ))}
                         </div>
-                        <pre className="flex-1 text-[#d4d4d4] px-4 py-6 font-mono text-xs leading-relaxed outline-none">
-                            {config}
-                        </pre>
+                        <textarea
+                            value={config}
+                            onChange={(e) => {
+                                setConfig(e.target.value);
+                                setHasChanges(true);
+                            }}
+                            className="flex-1 bg-transparent text-[#d4d4d4] px-4 py-6 font-mono text-xs leading-relaxed outline-none resize-none custom-scrollbar"
+                            spellCheck={false}
+                        />
                     </div>
                 )}
             </div>

@@ -1,18 +1,38 @@
-import React, { useState } from 'react';
-import { Server, Terminal, Info, Globe, Shield, RefreshCw } from 'lucide-react';
-import { testProvider, getAvailableModels } from '../../api/client';
-import type { ProviderConfig, ModelInfo } from '../../api/client';
+import { Server, Terminal, Info, Globe, Shield, RefreshCw, History, Clock } from 'lucide-react';
+import { testProvider, getAvailableModels, listSessions } from '../../api/client';
+import type { ProviderConfig, ModelInfo, SessionSummary } from '../../api/client';
+import React, { useState, useEffect } from 'react';
 import toast from 'react-hot-toast';
 
 interface SidebarProps {
     onConfigChange: (config: ProviderConfig) => void;
     config: ProviderConfig;
+    currentSessionId?: string | null;
+    onSessionChange?: (sessionId: string | null) => void;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ onConfigChange, config }) => {
+const Sidebar: React.FC<SidebarProps> = ({ onConfigChange, config, currentSessionId, onSessionChange }) => {
     const [loading, setLoading] = useState(false);
     const [fetchingModels, setFetchingModels] = useState(false);
     const [availableModels, setAvailableModels] = useState<ModelInfo[]>([]);
+    const [sessions, setSessions] = useState<SessionSummary[]>([]);
+    const [loadingSessions, setLoadingSessions] = useState(false);
+
+    useEffect(() => {
+        fetchSessions();
+    }, [currentSessionId]);
+
+    const fetchSessions = async () => {
+        setLoadingSessions(true);
+        try {
+            const data = await listSessions(5);
+            setSessions(data);
+        } catch (error) {
+            console.error('Failed to fetch sessions', error);
+        } finally {
+            setLoadingSessions(false);
+        }
+    };
 
     const handleFetchModels = async () => {
         setFetchingModels(true);
@@ -254,6 +274,52 @@ const Sidebar: React.FC<SidebarProps> = ({ onConfigChange, config }) => {
                     {!loading && <Shield size={16} />}
                     Test Connection
                 </Button>
+            </div>
+
+            <div className="mt-8 mb-6 overflow-hidden">
+                <div className="flex items-center gap-2 text-text-primary text-xs font-bold mb-4 uppercase tracking-widest px-1">
+                    <History size={14} className="text-accent-color" />
+                    Recent Sessions
+                </div>
+                <div className="flex flex-col gap-2">
+                    {loadingSessions ? (
+                        <div className="flex justify-center py-4">
+                            <RefreshCw size={16} className="animate-spin text-text-secondary opacity-20" />
+                        </div>
+                    ) : sessions.length === 0 ? (
+                        <div className="text-[10px] text-text-secondary text-center py-4 bg-bg-color rounded-xl border border-dashed border-border-color">
+                            No recent sessions found
+                        </div>
+                    ) : (
+                        sessions.map((s) => (
+                            <button
+                                key={s.session_id}
+                                onClick={() => onSessionChange?.(s.session_id)}
+                                className={`
+                                    flex items-center gap-3 p-3 rounded-xl transition-all text-left group
+                                    ${currentSessionId === s.session_id
+                                        ? 'bg-accent-color-10 border border-accent-color-30'
+                                        : 'bg-bg-card border border-border-color hover:border-accent-color-50 hover:bg-bg-hover'}
+                                `}
+                            >
+                                <div className={`
+                                    p-2 rounded-lg transition-colors
+                                    ${currentSessionId === s.session_id ? 'bg-accent-color text-white' : 'bg-bg-color text-text-secondary group-hover:text-accent-color'}
+                                `}>
+                                    <Clock size={12} />
+                                </div>
+                                <div className="flex flex-col min-w-0">
+                                    <span className="text-[10px] font-mono font-bold truncate">
+                                        {s.session_id.split('-')[0]}
+                                    </span>
+                                    <span className="text-[9px] text-text-secondary group-hover:text-text-primary truncate">
+                                        {new Date(s.created_at).toLocaleDateString()}
+                                    </span>
+                                </div>
+                            </button>
+                        ))
+                    )}
+                </div>
             </div>
 
             <div className="mt-auto border-t border-border-color pt-6 flex flex-col gap-4">

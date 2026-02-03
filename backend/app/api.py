@@ -54,6 +54,7 @@ from app.security import (
 )
 from app.middleware.rate_limiter import RateLimitMiddleware
 from app.security.middleware import setup_cors_middleware
+from app.services.diagram_service import diagram_service
 
 # Import logger utilities (will be replaced with service registry access)
 from app.utils.logger import app_logger as fallback_logger
@@ -942,6 +943,8 @@ class RecommendResponse(BaseModel):
     recommendations: List[Dict[str, Any]]
     tech_stack: List[str]
     reasoning: str
+    confidence: float = 0.0
+    autonomy_score: float = 0.0
 
 
 class ExportRequest(BaseModel):
@@ -1526,6 +1529,28 @@ async def ingest_requirements(
         raise HTTPException(status_code=500, detail=str(e))
 
 
+@app.get("/sessions", response_model=List[Dict[str, Any]])
+async def list_analysis_sessions(limit: int = 10):
+    """List recent analysis sessions."""
+    try:
+        store = get_session_store()
+        sessions = await store.list_sessions(limit=limit)
+        return [
+            {
+                "session_id": s.session_id,
+                "created_at": s.created_at.isoformat(),
+                "updated_at": s.updated_at.isoformat(),
+                "phase": s.phase.value,
+                "progress": s.progress,
+                "requirements": s.requirements,
+            }
+            for s in sessions
+        ]
+    except Exception as e:
+        app_logger.error(f"Error listing sessions: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.get("/status/{session_id}", response_model=StatusResponse)
 async def get_status(session_id: str, response: Response):
     """Get session status and progress."""
@@ -1556,14 +1581,23 @@ async def get_status(session_id: str, response: Response):
                 )
 
                 if not questions:
-                    # No questions needed, advance to matching
-                    session.phase = Phase.MATCHING
-                    session.progress = 60
-                    session.updated_at = datetime.now()
-                    await store.update_session(session_id, session)
-                    app_logger.info(
-                        f"Advanced session {session_id} from QNA to MATCHING phase (no questions needed)"
+                    # Check if we already have an automation assessment rejection
+                    has_rejection = (
+                        isinstance(session.requirements, dict) and 
+                        session.requirements.get("automation_suitability_assessment")
                     )
+                    
+                    if not has_rejection:
+                        # Only auto-advance if we've explicitly checked for questions
+                        # and determined none are needed for a DIGITAL task.
+                        # For now, we wait for the /questions endpoint to make the final call
+                        # on whether to advance or trigger an automation assessment.
+                        # This prevents racing/bypassing the suitability check.
+                        app_logger.info(f"Session {session_id} in QNA, waiting for explicit question request to confirm next steps")
+                    else:
+                        app_logger.info(
+                            f"Session {session_id} has automation assessment, staying in QNA for user decision"
+                        )
             except Exception as e:
                 app_logger.error(f"Error in QNA phase processing: {e}")
                 # Continue without advancing phase
@@ -1692,17 +1726,14 @@ async def get_qa_questions(session_id: str, response: Response):
                 f"No agentic questions generated for session {session_id}, assessing traditional automation suitability"
             )
 
+            # Use the same LLM provider from the question loop
+            llm_provider = question_loop.llm_provider
+            
             # Import and use automation suitability assessor
             from app.services.automation_suitability_assessor import (
                 AutomationSuitabilityAssessor,
             )
 
-            # Create assessor with same LLM provider
-            from app.llm.factory import LLMProviderFactory
-
-            factory = LLMProviderFactory(config={})
-            provider_name = provider_config.provider if provider_config else "openai"
-            llm_provider = factory.create_provider(provider_name)
             assessor = AutomationSuitabilityAssessor(llm_provider)
 
             # Assess automation suitability
@@ -1960,9 +1991,17 @@ async def process_qa(session_id: str, request: QARequest, response: Response):
         if result.complete:
             # Clear question caches when Q&A is complete
             if hasattr(get_qa_questions, "_api_question_cache"):
-                api_cache_key = f"{session_id}_questions"
-                if api_cache_key in get_qa_questions._api_question_cache:
-                    del get_qa_questions._api_question_cache[api_cache_key]
+                # Clear all keys starting with session_id to handle hash-suffixed keys
+                keys_to_delete = [
+                    k
+                    for k in get_qa_questions._api_question_cache.keys()
+                    if str(k).startswith(session_id)
+                ]
+                for k in keys_to_delete:
+                    del get_qa_questions._api_question_cache[k]
+                
+                if keys_to_delete:
+                    app_logger.info(f"Cleared {len(keys_to_delete)} cache entries for session {session_id}")
 
             session = await store.get_session(session_id)  # Refresh session
             if session and session.phase == Phase.QNA:
@@ -2177,6 +2216,55 @@ async def get_schema_config(response: Response):
         app_logger.error(f"Error reading schema config: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
+@app.post("/config/system")
+async def update_system_config(config: dict, response: Response):
+    """Update system configuration."""
+    try:
+        from app.config.system_config import SystemConfigurationManager
+        manager = SystemConfigurationManager()
+        manager.import_config(config)
+        manager.save_config()
+        SecurityHeaders.add_security_headers(response)
+        return {"status": "success", "message": "System configuration updated"}
+    except Exception as e:
+        app_logger.error(f"Error updating system config: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/config/schema")
+async def update_schema_config(schema: dict, response: Response):
+    """Update schema configuration."""
+    try:
+        # Try multiple paths to find the existing schema config
+        paths = [
+            Path("app/pattern/schema_config.json"),
+            Path("Project3/app/pattern/schema_config.json"),
+            Path(__file__).parent / "pattern" / "schema_config.json"
+        ]
+        
+        saved_path = None
+        for path in paths:
+            if path.exists():
+                with open(path, "w") as f:
+                    json.dump(schema, f, indent=2)
+                saved_path = path
+                break
+        
+        if not saved_path:
+            # If not found, create it in the default location
+            default_path = Path("app/pattern/schema_config.json")
+            default_path.parent.mkdir(parents=True, exist_ok=True)
+            with open(default_path, "w") as f:
+                json.dump(schema, f, indent=2)
+            saved_path = default_path
+
+        SecurityHeaders.add_security_headers(response)
+        return {"status": "success", "message": f"Schema configuration updated at {saved_path}"}
+    except Exception as e:
+        app_logger.error(f"Error updating schema config: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
 @app.post("/diagrams/generate")
 async def generate_diagram(request: dict, response: Response):
     """Generate Mermaid diagram code using LLM."""
@@ -2193,39 +2281,23 @@ async def generate_diagram(request: dict, response: Response):
         if not session:
             raise HTTPException(status_code=404, detail="Session not found")
 
-        # Create LLM provider
-        config = ProviderConfig(**provider_config) if provider_config else None
-        llm_provider = create_llm_provider(config, session_id)
-
+        # Get requirement text and recommendations
         requirement = session.requirements.get("text", "")
         recommendations = session.recommendations or []
-        
-        # Build prompt based on diagram type
-        prompt = ""
-        if diagram_type == "context":
-            prompt = f"Generate a Mermaid context diagram (C4 Level 1) for this requirement: {requirement}"
-        elif diagram_type == "container":
-            prompt = f"Generate a Mermaid container diagram (C4 Level 2) for this requirement: {requirement}"
-        elif diagram_type == "sequence":
-            prompt = f"Generate a Mermaid sequence diagram showing the main autonomous workflow for: {requirement}"
-        else:
-            prompt = f"Generate a Mermaid flowchart wiring diagram for this tech stack: {session.recommendations[0].tech_stack if session.recommendations else 'Python, FastAPI'}"
 
-        prompt += "\n\nCRITICAL: Return ONLY the raw Mermaid code. No markdown blocks, no explanations. Start with 'flowchart', 'graph', 'sequenceDiagram', or 'C4Context'."
-
-        mermaid_code = await llm_provider.generate(prompt, purpose="diagram_generation")
-        
-        # Clean the response
-        content = mermaid_code.strip()
-        if content.startswith('```mermaid'):
-            content = content.replace('```mermaid', '').replace('```', '').strip()
-        elif content.startswith('```'):
-            content = content.replace('```', '').strip()
+        # Use DiagramService to build the diagram
+        mermaid_code = await diagram_service.build_diagram(
+            diagram_type=diagram_type,
+            requirement=requirement,
+            recommendations=[r.to_dict() if hasattr(r, "to_dict") else r for r in recommendations],
+            provider_config=provider_config or session.provider_config or {},
+            session_id=session_id
+        )
 
         # Add security headers
         SecurityHeaders.add_security_headers(response)
 
-        return {"mermaid_code": content}
+        return {"mermaid_code": mermaid_code}
     except Exception as e:
         app_logger.error(f"Error generating diagram: {e}")
         raise HTTPException(status_code=500, detail=str(e))
@@ -2375,6 +2447,12 @@ async def generate_recommendations(request: RecommendRequest, response: Response
             recommendations=[rec.to_dict() for rec in recommendations],
             tech_stack=unique_tech_stack,
             reasoning=reasoning,
+            confidence=(
+                recommendations[0].confidence if recommendations else 0.0
+            ),
+            autonomy_score=(
+                recommendations[0].autonomy_score if recommendations and hasattr(recommendations[0], "autonomy_score") and recommendations[0].autonomy_score is not None else 0.0
+            ),
         )
 
         # Validate output for banned tools

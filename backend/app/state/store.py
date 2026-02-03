@@ -80,6 +80,7 @@ class Recommendation:
     architecture_explanation: Optional[str] = None
     agent_roles: Optional[List[Dict[str, Any]]] = None
     necessity_assessment: Optional[Any] = None  # AgenticNecessityAssessment
+    autonomy_score: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert to dictionary for serialization."""
@@ -161,6 +162,11 @@ class SessionStore(ABC):
         """Delete session state."""
         raise NotImplementedError("Subclasses must implement delete_session")
 
+    @abstractmethod
+    async def list_sessions(self, limit: int = 10) -> List[SessionState]:
+        """List recent sessions."""
+        raise NotImplementedError("Subclasses must implement list_sessions")
+
 
 class DiskCacheStore(SessionStore):
     """DiskCache-based session storage implementation."""
@@ -191,6 +197,28 @@ class DiskCacheStore(SessionStore):
             self.cache.delete(f"session:{session_id}")
         except Exception as e:
             raise RuntimeError(f"Failed to delete session: {e}")
+
+    async def list_sessions(self, limit: int = 10) -> List[SessionState]:
+        """List recent sessions from disk cache."""
+        sessions = []
+        try:
+            # DiskCache keys iterate over all keys
+            count = 0
+            for key in self.cache:
+                if isinstance(key, str) and key.startswith("session:"):
+                    data = self.cache.get(key)
+                    if data:
+                        sessions.append(SessionState.from_dict(data))
+                        count += 1
+                if count >= limit:
+                    break
+            
+            # Sort by updated_at descending
+            sessions.sort(key=lambda s: s.updated_at, reverse=True)
+            return sessions
+        except Exception as e:
+            print(f"Error listing sessions: {e}")
+            return []
 
 
 class RedisStore(SessionStore):
@@ -223,3 +251,28 @@ class RedisStore(SessionStore):
             await self.redis.delete(f"session:{session_id}")
         except Exception as e:
             raise RuntimeError(f"Failed to delete session: {e}")
+
+    async def list_sessions(self, limit: int = 10) -> List[SessionState]:
+        """List recent sessions from Redis."""
+        sessions = []
+        try:
+            cursor = 0
+            count = 0
+            while count < limit:
+                cursor, keys = await self.redis.scan(cursor, match="session:*", count=limit)
+                for key in keys:
+                    data = await self.redis.get(key)
+                    if data:
+                        sessions.append(SessionState.from_dict(json.loads(data.decode())))
+                        count += 1
+                    if count >= limit:
+                        break
+                if cursor == 0:
+                    break
+            
+            # Sort by updated_at descending
+            sessions.sort(key=lambda s: s.updated_at, reverse=True)
+            return sessions
+        except Exception as e:
+            print(f"Error listing sessions: {e}")
+            return []

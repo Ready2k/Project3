@@ -53,10 +53,6 @@ class MermaidServiceProtocol(DiagramServiceProtocol, Protocol):
         """Generate Mermaid diagram code from prompt."""
         ...
 
-    def render_diagram(self, mermaid_code: str, height: int = 400) -> None:
-        """Render Mermaid diagram in UI."""
-        ...
-
     def validate_syntax(self, mermaid_code: str) -> tuple[bool, str]:
         """Validate Mermaid syntax."""
         ...
@@ -146,12 +142,11 @@ Description: {description}
 
 Note: This is a fallback text representation.
 For full diagram functionality, please install the required dependencies:
-- For Mermaid diagrams: streamlit-mermaid
 - For Infrastructure diagrams: diagrams, graphviz
 - For Draw.io export: No additional dependencies required
 
 To install dependencies:
-pip install streamlit-mermaid diagrams
+pip install diagrams
 
 For Graphviz (required for infrastructure diagrams):
 - Windows: choco install graphviz OR winget install graphviz
@@ -184,10 +179,6 @@ class MermaidServiceAdapter:
     ) -> str:
         """Generate Mermaid diagram code from prompt."""
         return await self._generator.make_llm_request(prompt, provider_config, **kwargs)
-
-    def render_diagram(self, mermaid_code: str, height: int = 400) -> None:
-        """Render Mermaid diagram in UI."""
-        return self._generator.render_mermaid_diagram(mermaid_code, height)
 
     def validate_syntax(self, mermaid_code: str) -> tuple[bool, str]:
         """Validate Mermaid syntax."""
@@ -349,10 +340,10 @@ class DiagramServiceFactory(ConfigurableService):
             "mermaid": DiagramServiceInfo(
                 name="mermaid",
                 diagram_type=DiagramType.MERMAID,
-                class_path="app.ui.mermaid_diagrams.MermaidDiagramGenerator",
+                class_path="app.services.diagram_service.DiagramService",
                 dependencies=["logger", "config"],
                 required_packages=[],  # Core functionality doesn't require external packages
-                optional_packages=["streamlit-mermaid"],
+                optional_packages=[],
                 fallback_available=True,
                 features=["generation", "validation", "rendering", "export"],
             ),
@@ -656,7 +647,7 @@ class DiagramServiceFactory(ConfigurableService):
         # Create service instance based on service type
         try:
             if service_name == "mermaid":
-                # Create MermaidDiagramGenerator and wrap it with adapter
+                # Create DiagramService and wrap it with adapter
                 mermaid_generator = service_class()
                 return MermaidServiceAdapter(mermaid_generator)
             elif service_name == "infrastructure":
@@ -758,11 +749,7 @@ To enable Infrastructure diagrams:
                         instructions[
                             service_name
                         ] = """
-To enable enhanced Mermaid diagrams:
-1. Install Python package: pip install streamlit-mermaid
-2. Restart the application
-
-Note: Basic Mermaid functionality is available without this package.
+Mermaid diagram generation is always available.
 """
                     else:
                         missing_packages = service_info.required_packages
